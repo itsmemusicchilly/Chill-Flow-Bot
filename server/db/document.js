@@ -148,6 +148,23 @@ export class DocumentDatabase {
     for (const row of await this.store.find('webhooks', { eq: { guildId, flowId } })) await this.store.delete('webhooks', row.token);
   }
 
+  // ---- cooldowns (see server/db.js) ------------------------------------------------------------
+  async getCooldown(guildId, key, now = Date.now()) {
+    const row = await this.store.get('cooldowns', docKey(key), { guildId });
+    return row && row.until > now ? row.until : undefined;
+  }
+
+  async setCooldown(guildId, key, until) {
+    const id = docKey(key);
+    await this.store.put('cooldowns', id, { id, guildId, key, until });
+  }
+
+  async pruneCooldowns(now = Date.now()) {
+    const rows = await this.store.find('cooldowns', { compare: { field: 'until', op: 'lte', value: now } });
+    for (const row of rows) await this.store.delete('cooldowns', row.id, { guildId: row.guildId });
+    return rows.length;
+  }
+
   // ---- watcher state --------------------------------------------------------------------------
   async getWatch(guildId, flowId, nodeId) {
     const row = await this.store.get('watch_state', docKey(flowId, nodeId), { guildId });

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { applyLimits } from '../shared/limits.js';
 import { createAccounts } from './accounts.js';
 import { ConfigError, loadConfig } from './config.js';
@@ -10,6 +11,7 @@ import { filesForConfig } from './files.js';
 import { createTranscripts } from './transcripts.js';
 import { createUploads } from './uploads.js';
 import { createApp } from './app.js';
+import { startDailyBackups } from './backups.js';
 import { CommandSync } from './bot/commands.js';
 import { BotManager } from './bot/manager.js';
 
@@ -57,11 +59,19 @@ bot.start().catch((err) => {
 const housekeeping = () => {
   db.pruneSessions();
   db.pruneComponentState();
+  runtime.services.cooldowns.prune();
   db.pruneConnectStates();
   try { transcripts.prune(); } catch (err) { logger.log(null, 'error', `Clearing out old saved transcripts failed: ${err?.message || err}`); }
 };
 housekeeping();
 setInterval(housekeeping, 3600_000).unref();
+
+if (config.backup.daily) {
+  const outDir = path.resolve(config.backup.dir || path.join(config.dataDir, 'backups'));
+  const includeDatabase = config.database.driver === 'sqlite';
+  startDailyBackups({ dataDir: path.resolve(config.dataDir), outDir, keep: config.backup.keep, includeDatabase, logger });
+  console.log(`Daily backups: on, into ${outDir} (newest ${config.backup.keep} kept)${includeDatabase ? '' : `; the data in ${config.database.label} is not included, back that up with its own tools`}.`);
+}
 
 let closing = false;
 async function shutdown() {

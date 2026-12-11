@@ -16,6 +16,7 @@ import { youtubeGainedAdapter } from '../feeds/youtube-gained.js';
 import { safeFetch } from '../net/safe-fetch.js';
 import { uid } from '../../shared/util.js';
 import { ChannelEdits } from './channel-edits.js';
+import { Cooldowns } from './cooldowns.js';
 import { ComponentState } from './component-state.js';
 import { parseButtonId, parseCustomId } from './custom-id.js';
 import { runFlow } from './engine.js';
@@ -59,7 +60,7 @@ export class Runtime {
       db, logger, uploads, transcripts, intents,
       selfActions: new SelfActions(),
       channelEdits: new ChannelEdits(),
-      cooldowns: new Map(),
+      cooldowns: new Cooldowns({ db, logger }),
       components: new ComponentState({ db }),
       messageMemory: new MessageMemory(),
       guard: { runs: new RateLimiter(() => LIMITS.runsPer10s, 10000), actions: new RateLimiter(() => LIMITS.actionsPer10s, 10000) },
