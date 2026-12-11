@@ -81,8 +81,9 @@ export function loadConfig(env = process.env) {
   }
   const tokenKey = String(env.TOKEN_ENCRYPTION_KEY ?? '').trim();
   if (tokenKey && tokenKey.length < 16) throw new ConfigError('TOKEN_ENCRYPTION_KEY must be at least 16 characters (a long random string; leave it out to use DISCORD_CLIENT_SECRET instead).');
-  const database = readDatabase(env, limits);
+  const database = withTimeout(readDatabase(env, limits), env);
   const filePieceKb = pieceKbOf(env);
+  const backup = readBackup(env);
   return {
     token: env.DISCORD_TOKEN,
     clientId: env.DISCORD_CLIENT_ID,
@@ -110,7 +111,16 @@ export function loadConfig(env = process.env) {
     sessionTtlMs: 7 * 24 * 3600 * 1000,
     database,
     filePieceKb,
+    backup,
   };
+}
+
+/** BACKUP_DAILY: the bot makes the `npm run backup` copy itself once a day, keeping the newest BACKUP_KEEP in BACKUP_DIR. */
+function readBackup(env) {
+  const rawKeep = String(env.BACKUP_KEEP ?? '').trim();
+  const keep = rawKeep === '' ? 7 : Number(rawKeep);
+  if (!Number.isInteger(keep) || keep < 1 || keep > 365) throw new ConfigError('BACKUP_KEEP must be a whole number from 1 to 365 (default 7).');
+  return { daily: flag(env.BACKUP_DAILY), keep, dir: String(env.BACKUP_DIR ?? '').trim() };
 }
 
 const DRIVER_NAMES = new Map([
@@ -181,13 +191,31 @@ function readCloudflare(env) {
 
 /** The database the settings in `env` choose, with its keys (without needing the Discord settings). Throws a ConfigError for a half-filled or ambiguous choice. */
 export function databaseSettings(env = process.env) {
-  return readDatabase(env, {});
+  return withTimeout(readDatabase(env, {}), env);
 }
 
 /** Just which database that is: `{ driver, label }`. */
 export function databaseOf(env = process.env) {
   const { driver, label } = databaseSettings(env);
   return { driver, label };
+}
+
+export const DEFAULT_DB_TIMEOUT_SECONDS = 10;
+export const MAX_DB_TIMEOUT_SECONDS = 120;
+
+/** DB_TIMEOUT_SECONDS: how long one MongoDB, Firebase or Cloudflare D1 call may take before the connection is opened again. */
+export function dbTimeoutOf(env = process.env) {
+  const raw = filled(env.DB_TIMEOUT_SECONDS);
+  const seconds = raw === null ? DEFAULT_DB_TIMEOUT_SECONDS : Number(raw);
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > MAX_DB_TIMEOUT_SECONDS) {
+    throw new ConfigError(`DB_TIMEOUT_SECONDS must be a whole number of seconds from 1 to ${MAX_DB_TIMEOUT_SECONDS} (default ${DEFAULT_DB_TIMEOUT_SECONDS}).`);
+  }
+  return seconds;
+}
+
+/** The local database has no worker to time out; a cloud one gets `timeoutMs`. */
+function withTimeout(database, env) {
+  return database.driver === 'sqlite' ? database : { ...database, timeoutMs: dbTimeoutOf(env) * 1000 };
 }
 
 export const DEFAULT_PIECE_KB = 192;

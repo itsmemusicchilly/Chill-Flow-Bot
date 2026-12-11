@@ -1,15 +1,17 @@
 import { DocumentDatabase } from './document.js';
 import { startSyncRpc } from './sync-rpc.js';
 
-/** A database that looks synchronous to the rest of the bot and does its work in a worker thread. */
-export function openRemoteDatabase(database) {
-  const rpc = startSyncRpc(new URL('./remote-worker.js', import.meta.url));
-  const db = new RemoteDatabase(rpc);
-  try { rpc.call('init', [database]); } catch (err) {
+/**
+ * A database that looks synchronous to the rest of the bot and does its work in a worker thread.
+ * `database.timeoutMs` (DB_TIMEOUT_SECONDS) is how long one call may take; a worker that misses it is replaced on the next call.
+ */
+export function openRemoteDatabase(database, options = {}) {
+  const rpc = startSyncRpc(new URL('./remote-worker.js', import.meta.url), { timeoutMs: database.timeoutMs, ...options, init: [database] });
+  try { rpc.start(); } catch (err) {
     rpc.close();
     throw err;
   }
-  return db;
+  return new RemoteDatabase(rpc);
 }
 
 class RemoteDatabase {

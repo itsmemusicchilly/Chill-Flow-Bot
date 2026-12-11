@@ -76,6 +76,11 @@ CREATE TABLE IF NOT EXISTS flow_errors (
   node_label TEXT NOT NULL DEFAULT '', message TEXT NOT NULL, at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS flow_errors_guild ON flow_errors(guild_id, at);
+CREATE TABLE IF NOT EXISTS cooldowns (
+  guild_id TEXT NOT NULL, key TEXT NOT NULL, until INTEGER NOT NULL,
+  PRIMARY KEY (guild_id, key)
+);
+CREATE INDEX IF NOT EXISTS cooldowns_until ON cooldowns(until);
 CREATE TABLE IF NOT EXISTS watch_state (
   guild_id TEXT NOT NULL, flow_id TEXT NOT NULL, node_id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL,
   PRIMARY KEY (guild_id, flow_id, node_id)
@@ -586,6 +591,22 @@ export class Database {
 
   countComponentState(guildId) {
     return this.#stmt('SELECT COUNT(*) AS n FROM component_state WHERE guild_id = ?').get(guildId).n;
+  }
+
+  // ---- cooldowns (the Cooldown block): when each one ends, so a restart does not let everyone skip it --------
+  /** @returns {number|undefined} the time the cooldown ends, or undefined when there is none that has not ended */
+  getCooldown(guildId, key, now = Date.now()) {
+    const r = this.#stmt('SELECT until FROM cooldowns WHERE guild_id = ? AND key = ?').get(guildId, key);
+    return r && r.until > now ? r.until : undefined;
+  }
+
+  setCooldown(guildId, key, until) {
+    this.#stmt('INSERT INTO cooldowns (guild_id, key, until) VALUES (?,?,?) ON CONFLICT(guild_id, key) DO UPDATE SET until = excluded.until').run(guildId, key, until);
+  }
+
+  /** Removes cooldowns that ended at or before `now`. */
+  pruneCooldowns(now = Date.now()) {
+    return this.#stmt('DELETE FROM cooldowns WHERE until <= ?').run(now).changes;
   }
 
   // ---- slash-command sync state ---------------------------------------------------------------

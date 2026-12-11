@@ -117,12 +117,8 @@ export const logicExecutors = {
     if (!Number.isFinite(seconds) || seconds < 1) throw new FlowError('Cooldown seconds must be at least 1.');
     const who = d.scope === 'channel' ? ctx.channel?.id : d.scope === 'guild' ? ctx.guild.id : ctx.user?.id;
     const key = `${ctx.flow.id}|${d.key || node.id}|${d.scope}|${who ?? ''}`;
-    const map = ctx.services.cooldowns;
-    const now = Date.now();
-    const until = map.get(key);
-    if (until && until > now) { ctx.data.cooldown = { remaining: Math.ceil((until - now) / 1000) }; return 'blocked'; }
-    if (map.size > 5000) for (const [k, v] of map) if (v <= now) map.delete(k);
-    map.set(key, now + seconds * 1000);
+    const left = ctx.services.cooldowns.take(ctx.guild.id, key, seconds * 1000); // saved in the database, so a restart does not reset it
+    if (left > 0) { ctx.data.cooldown = { remaining: Math.ceil(left / 1000) }; return 'blocked'; }
     return 'ok';
   },
 
