@@ -5,13 +5,17 @@
 // the count altogether — so this suits milestones that are much bigger than the rounding (every 100 for a small channel, every 10,000 for a big one).
 import { youtubeSettings } from '../../shared/platforms.js';
 
-const API = 'https://www.googleapis.com/youtube/v3/channels';
+export const YOUTUBE_API = 'https://www.googleapis.com/youtube/v3';
 const MAX_IDS = 50;
 
+/** YouTube's own word for what went wrong (“keyInvalid”, “playlistNotFound” …), or ''. */
+export function apiReason(res) {
+  try { return String(JSON.parse(res.text)?.error?.errors?.[0]?.reason ?? ''); } catch { return ''; }
+}
+
 /** A plain sentence for what YouTube answered when it was not a normal answer. */
-function apiError(res) {
-  let reason = '';
-  try { reason = JSON.parse(res.text)?.error?.errors?.[0]?.reason ?? ''; } catch { /* not JSON */ }
+export function apiError(res) {
+  const reason = apiReason(res);
   if (res.status === 400 && /keyInvalid/i.test(reason)) return 'YouTube refused the bot operator’s API key.';
   if (res.status === 403 && /quota|dailyLimit|rateLimit/i.test(reason)) return 'YouTube’s daily limit for this bot is used up; it will try again later.';
   if (res.status === 403 && /accessNotConfigured|forbidden/i.test(reason)) return 'The bot operator’s API key does not have the YouTube Data API switched on.';
@@ -23,7 +27,7 @@ export async function fetchYoutubeChannels(targets, { fetch, keys }) {
   const out = new Map();
   for (let i = 0; i < targets.length; i += MAX_IDS) {
     const chunk = targets.slice(i, i + MAX_IDS);
-    const url = `${API}?part=snippet,statistics&maxResults=${MAX_IDS}&id=${chunk.map((t) => t.key).join(',')}&key=${encodeURIComponent(keys.youtube)}`;
+    const url = `${YOUTUBE_API}/channels?part=snippet,statistics&maxResults=${MAX_IDS}&id=${chunk.map((t) => t.key).join(',')}&key=${encodeURIComponent(keys.youtube)}`;
     const res = await fetch(url, { headers: { accept: 'application/json' } });
     if (res.status !== 200) { for (const t of chunk) out.set(t.key, new Error(apiError(res))); continue; }
     let items;
