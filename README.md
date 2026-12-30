@@ -41,14 +41,16 @@ channel, remember a variable…), press **Save** — it is live. No code.
   (see [When a flow fails](#when-a-flow-fails)), a **preview** of every message next to its settings, undo/redo and **earlier versions** of each flow to go back to
   (see [Earlier versions](#earlier-versions)), import/export as JSON, 20 starter templates.
 
+> **New here? [docs/START.md](docs/START.md) is one page, from nothing to a bot that answers in your server.**
+
 > **Status:** the engine, API, security rules and editor are covered by automated tests (about 1,300 unit/integration tests plus a
-> 245-check browser run against a fake Discord). It has **not** yet been run against the real Discord gateway — see the
-> [smoke-test checklist](#smoke-test-against-real-discord) before you rely on it. The alert triggers (feeds, YouTube, Twitch, webhooks) were tested against a pretend network and fake accounts,
-> not the real platforms; the same checklist covers them.
+> 245-check browser run against a fake Discord). On 21 November 2026 it also ran on a **real Discord server**, where these worked: the bot and a person logging in, a message and an embed being posted,
+> a button press with a private reply, a slash command, and a flow of logic blocks (variable, maths, condition, loop, log). Everything else, such as tickets, roles, moderation, pages and the alert triggers
+> (feeds, YouTube, Twitch, webhooks), has only been tested against fake accounts and a pretend network — see the [smoke-test checklist](#smoke-test-against-real-discord) before you rely on it.
 
 ## Quick start
 
-Requires **Node 22.13+** (the local database uses the built-in `node:sqlite`). Leave the database variables unset and that local file is what the bot uses. MongoDB, Firebase and Cloudflare D1 are optional.
+Requires **Node 22.13+** (the local database uses the built-in `node:sqlite`; the automated tests run on Node 22 and 26). Leave the database variables unset and that local file is what the bot uses. MongoDB, Firebase and Cloudflare D1 are optional.
 
 > **Step-by-step guides for Windows, Linux, macOS, Raspberry Pi, a home-lab NAS (Docker), a VPS, Render, Cloudflare, Heroku and Pterodactyl / game panels: [docs/SETUP.md](docs/SETUP.md).** Vercel cannot run this bot; the guide says why. The short version is below.
 
@@ -86,7 +88,7 @@ real dashboard and API against a fake in-memory Discord — useful for developme
 | `DATA_DIR` | `data` | Where `flowbot.sqlite`, the `uploads/` folder (uploaded pictures) and the `transcripts/` folder (saved ticket transcripts) live. Back them up. With a cloud database configured (MongoDB, Firebase, Cloudflare D1), the rows **and the pictures and saved transcripts** live there instead, so `DATA_DIR` holds nothing the bot needs |
 | `DB_DRIVER` | local SQLite | `sqlite` (the default when nothing else is set), `mongodb`, `firebase` or `cloudflare`. One cloud database is used automatically when its variables are the only ones set |
 | `DB_FILE_PIECE_KB` | `192` | Only with MongoDB, Firebase or Cloudflare D1: how big (in KB, 16 to 512) the pieces are that pictures and saved transcripts are cut into. Leave it unless `npm run check-storage` says your database refuses the default and names a smaller number |
-| `MONGODB_URI` / `MONGODB_DB` | — | Optional. A `mongodb://` or `mongodb+srv://` address. The database name defaults to `chillflow` |
+| `MONGODB_URI` / `MONGODB_DB` | — | Optional. A `mongodb://` or `mongodb+srv://` address (MongoDB 4.4 or newer; Atlas is). The database name defaults to `chillflow` |
 | `FIREBASE_SERVICE_ACCOUNT` | — | Optional. Firestore service-account JSON on one line. Or set `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` instead. `FIREBASE_DATABASE_ID` defaults to `(default)` |
 | `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_D1_DATABASE_ID` | — | Optional. Cloudflare D1, reached over the HTTP API. All three, or none |
 | `TRANSCRIPT_RETENTION_DAYS` | `0` | How many days a transcript saved for a web link is kept (whole days, 0–3650). `0` keeps them forever; otherwise older ones are deleted (checked every hour) and their links stop working. Counted from when it was saved, so changing it applies to transcripts already stored |
@@ -95,7 +97,7 @@ real dashboard and API against a fake in-memory Discord — useful for developme
 | `ENABLE_MESSAGE_CONTENT_INTENT` | `false` | Needed by the *Message Received* trigger. Optional for *Save Transcript*: without it Discord hides what other people wrote, so a transcript lists who wrote when, but not what |
 
 | `FEED_MIN_INTERVAL_MINUTES` | `5` | The shortest time a *New Feed Item* trigger may wait between looks at a feed (whole minutes, at least 1) |
-| `YOUTUBE_API_KEY` | — | Optional. A YouTube Data API v3 key, for the *YouTube Subscribers* trigger |
+| `YOUTUBE_API_KEY` | — | Optional. A YouTube Data API v3 key, for the *YouTube Subscribers* triggers, and the backup for new-video alerts when YouTube's feed does not answer |
 | `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` | — | Optional. A free Twitch developer application, for the *Twitch Channel Live* trigger and for connecting a Twitch account (*Twitch Followers*) |
 | `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | — | Optional. A TikTok developer app (Login Kit + Display API), for connecting a TikTok account (*TikTok Followers*). `BASE_URL` must be `https://` |
 | `ENABLE_HTTP_REQUEST` | `false` | Switches on the *HTTP Request* block, which lets flows call public https addresses. Off by default: see [HTTP requests](#http-requests) before you turn it on for other people |
@@ -429,7 +431,7 @@ Three ways in, from “nothing to set up” to “needs a key from the bot opera
 
 | Platform | You can react to | Use | Needs |
 | --- | --- | --- | --- |
-| **YouTube** | a new video | *New Feed Item* → YouTube (paste the channel ID, `UC…`) | nothing |
+| **YouTube** | a new video | *New Feed Item* → YouTube (paste the channel ID, `UC…`) | nothing; the operator's `YOUTUBE_API_KEY` adds a [backup](#when-youtubes-feed-does-not-answer) |
 | **YouTube** | subscriber milestones | *YouTube Subscribers* | operator's `YOUTUBE_API_KEY` |
 | **YouTube** | subscribers gained, a live counter | *YouTube Subscribers Gained* | operator's `YOUTUBE_API_KEY` |
 | **Twitch** | a channel goes live | *Twitch Channel Live* | operator's Twitch application |
@@ -444,8 +446,8 @@ Three ways in, from “nothing to set up” to “needs a key from the bot opera
 
 **Seen against the real internet** (a check from the machine this was built on, not a promise): Bluesky, Mastodon, GitHub releases, blog and Hacker News feeds were read and parsed correctly,
 but YouTube's feed address answered *404* for channels that certainly exist, and Reddit's was blocked by that machine's network policy. YouTube is known to refuse feed requests from some hosting
-providers now and then; if your log says a YouTube feed “was not found” for a channel ID you are sure of, that is the likely reason — the bot keeps trying with a growing pause, and the Webhook
-trigger (fed by Zapier or similar) is the fallback. Mastodon and Bluesky posts have **no title** — use `{{feed.summary}}` (the starter flow does).
+providers now and then; if your log says a YouTube feed “was not found” for a channel ID you are sure of, that is the likely reason: the bot keeps trying with a growing pause, and
+[a YouTube key gives it a second way](#when-youtubes-feed-does-not-answer). Mastodon and Bluesky posts have **no title** — use `{{feed.summary}}` (the starter flow does).
 
 What is **not** possible, and why, so you are not surprised: X, TikTok, Instagram and Facebook publish no free public feed (a Facebook Page's posts are only handed to an app with the Page owner's own permission), so the bot cannot watch
 their *posts* by itself — only a tool that can (through the Webhook trigger). Twitch and TikTok **follower counts** are different: they are only handed to an app with the account owner's own permission, which is exactly what *Accounts* collects
@@ -463,6 +465,18 @@ and a channel may hide its count, so choose a step much bigger than the rounding
 * **A feed that cannot be read** (moved, down, not a feed, too big) is written to the server's log **once**, then the bot waits longer each time (5 minutes, up to 6 hours)
   and logs again when it works. Changing the address starts fresh.
 * Text from a feed is only ever *text*: `{{…}}` in a title is shown as written, and `@everyone` in it pings nobody.
+
+#### When YouTube's feed does not answer
+
+With `YOUTUBE_API_KEY` set, a *New Feed Item* trigger on a YouTube channel has a backup: whenever the feed cannot be read, the bot asks YouTube's Data API for the channel's newest uploads instead.
+There is nothing to change in the flow, and `{{feed.…}}` holds the same details.
+
+* **Each video is still announced once**, also when the bot changes from the feed to the API or back, and across restarts. The log says once that the backup is in use.
+* The feed is tried first every time, so the bot returns to it by itself.
+* **What it uses of the key's daily allowance:** 1 unit per look, at most one look per channel every 15 minutes, so up to 96 units a day for a channel (Google gives a key 10,000 a day, shared with the subscriber triggers).
+* **Getting a key** is free: in the [Google Cloud console](https://console.cloud.google.com) make a project, switch on *YouTube Data API v3* under *APIs & Services*, create an API key under *Credentials*, put it in `.env` and restart the bot.
+
+Without a key nothing changes: the bot keeps trying the feed, and the Webhook trigger (fed by Zapier or similar) is the other way in.
 
 **Webhook Received** gives the trigger a **secret address** (`https://your-bot/hooks/<43 characters>`), shown in the inspector after the first save, with **Copy** and
 **Generate a new address** (the old one stops working at once). Anything that can send an HTTP `POST` can start the flow:
@@ -805,7 +819,7 @@ This is a multi-tenant service: many servers share one bot process, so isolation
 
 ## Hosting notes
 
-Full walkthroughs per platform (systemd, Docker, Caddy, panels…): [docs/SETUP.md](docs/SETUP.md). A `Dockerfile`, `docker-compose.yml` and `Procfile` are included.
+The one-page start: [docs/START.md](docs/START.md). Full walkthroughs per platform (systemd, Docker, Caddy, panels…): [docs/SETUP.md](docs/SETUP.md). A `Dockerfile`, `docker-compose.yml` and `Procfile` are included.
 
 * Put HTTPS in front (Caddy/nginx), set `BASE_URL=https://…` and `TRUST_PROXY=1`. Cookies become `Secure` automatically.
 * One process, no sharding — fine up to a couple of thousand servers. The bot caches everything discord.js caches by default.
@@ -835,14 +849,15 @@ web/      React + @xyflow/react editor
 test/     node:test suites · e2e/ (Playwright) · helpers/fakes.js
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs lint, build, the unit tests, a check that `docs/` is up to date, and the browser checks on every push to `master` and every pull request.
+GitHub Actions (`.github/workflows/ci.yml`) runs lint, build, the unit tests and a check that `docs/` is up to date (on Node 22 and 26), and the browser checks on every push to `master` and every pull request.
 
 Adding a node type = one entry in the matching file of `shared/nodes/` (`catalog.js` collects them all) + one executor in `server/engine/executors/` (a test fails if a
 node has no executor).
 
 ## Smoke test against real Discord
 
-Not yet automated — please run through this once on a test server:
+Not yet automated — please run through this once on a test server. (Done on a real server on 21 November 2026, with throw-away flows: logging in, posting a message and an embed, one button press, one slash command, and a flow of
+logic blocks. No line below is fully covered by that.)
 
 - [ ] Login works, the server appears, *Add bot* link opens the right server.
 - [ ] `/ticket` template: channel is created privately, the reply is ephemeral, **Close** saves a transcript and deletes the channel.
@@ -873,6 +888,8 @@ Not yet automated — please run through this once on a test server:
 - [ ] Feeds (needs the real internet): a *New Feed Item* on a YouTube channel ID, a subreddit and a Bluesky handle each log “Now watching …” within a minute and announce nothing;
       upload / post something and, within the interval, the flow posts it exactly once; restart the bot and it is not posted again. Point one at a wrong address and the log says why,
       once. An `http://` or `https://localhost/` address is refused in the editor.
+- [ ] YouTube backup with a real `YOUTUBE_API_KEY`: on a host where YouTube's feed answers 404, a *New Feed Item* on a YouTube channel logs that YouTube's API is used instead and “Now watching …”, and announces nothing;
+      upload a video → it is posted exactly once, within about 15 minutes; restart the bot → it is not posted again.
 - [ ] Webhook: save a *Webhook Received* flow, copy its address, `curl -X POST` it with JSON → `202` and the message appears; *Generate a new address* → the old one answers `404`.
       Call it from Zapier/IFTTT/StreamElements once with a real X / TikTok / Instagram / Facebook / follower event and check which fields you can use.
 - [ ] YouTube Subscribers with a real key: the log says the current count; a wrong key says the operator's key was refused (and never prints it). Twitch Channel Live with a real
