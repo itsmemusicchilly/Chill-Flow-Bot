@@ -20,6 +20,11 @@ export const DEFAULT_TIMEOUT_MS = 10_000;
 export const INIT_TIMEOUT_MS = 30_000;
 /** After a failure, calls fail at once for this long before a fresh worker is tried. */
 export const RESTART_PAUSE_MS = 5_000;
+/**
+ * The only Node options the worker is started with: which warnings to show. A worker refuses to start when it is handed an option that belongs to
+ * the whole process (--max-old-space-size, and the long list Node 26 puts in process.execArgv under `node --test`).
+ */
+const WARNING_FLAG = /^--(no-|disable-|trace-)?warnings?(=|$)/;
 
 /**
  * @param {URL} workerUrl  a module that calls serve() from ./rpc-serve.js
@@ -42,7 +47,7 @@ export function startSyncRpc(workerUrl, options = {}) {
     const w = { state: new Int32Array(sab, 0, 4), bytes: new Uint8Array(sab), dead: null };
     w.worker = new Worker(workerUrl, {
       workerData: { sab },
-      execArgv: process.execArgv.filter((arg) => arg !== '--test' && !arg.startsWith('--test-')),
+      execArgv: process.execArgv.filter((arg) => WARNING_FLAG.test(arg)),
     });
     w.worker.on('error', (err) => { if (!w.dead) w.dead = err; });
     w.worker.on('exit', (code) => { if (!w.dead && code !== 0) w.dead = new Error(`The database worker stopped (${code}).`); });

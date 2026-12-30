@@ -1,5 +1,7 @@
 # Setup guide
 
+**Only want to try it on your own computer? [Start here](START.md): one page, five steps.**
+
 How to run Chill Flow Bot on your own machine or server. Pick the section that matches where you want it to live:
 
 | I want to run it on… | Go to | Stays on 24/7? |
@@ -48,7 +50,7 @@ Every platform below ends up with the same settings, either in a file called **`
 | `HOST` | `127.0.0.1` (default) = only this machine; `0.0.0.0` = reachable from other machines | **must be `0.0.0.0`** inside Docker, Render, Cloudflare, Heroku and game panels |
 | Database | local SQLite file in `DATA_DIR` | optional. MongoDB, Firebase or Cloudflare D1 replace that file when configured. See [The database](#5-the-database) |
 | `TRUST_PROXY` | `1` when a reverse proxy (Caddy, nginx, a NAS's proxy) sits in front | lets the app see the real visitor address and use secure cookies |
-| `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | keys from those platforms | optional: only for the YouTube / Twitch / TikTok triggers. For Twitch and TikTok *follower* counters, also add `BASE_URL/auth/twitch/callback` / `BASE_URL/auth/tiktok/callback` as redirect addresses in their developer consoles (TikTok needs `https`). See the README's *Counting subscribers and followers* |
+| `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | keys from those platforms | optional: only for the YouTube / Twitch / TikTok triggers. The YouTube key is also the backup for new-video alerts when YouTube's feed does not answer. For Twitch and TikTok *follower* counters, also add `BASE_URL/auth/twitch/callback` / `BASE_URL/auth/tiktok/callback` as redirect addresses in their developer consoles (TikTok needs `https`). See the README's *Counting subscribers and followers* |
 | `TOKEN_ENCRYPTION_KEY` | a long random string | optional: seals the tokens of connected Twitch/TikTok accounts. Left out, `DISCORD_CLIENT_SECRET` is used |
 | `ENABLE_HTTP_REQUEST` | `true` to switch it on | optional: lets flows use the *HTTP Request* block to call public https addresses. Off unless you set it. If other people can edit flows on your bot, also set `HTTP_REQUEST_ALLOWED_HOSTS` (for example `api.example.com,*.example.org`) so it can only reach the websites you name. See the README's *HTTP requests* |
 | `DATA_DIR` | `data` (default) | where the database, uploaded pictures and saved transcripts live. **Keep it on a disk that survives restarts, and back it up** — unless a [cloud database](#5-the-database) is set, which then keeps all of those and leaves `DATA_DIR` empty |
@@ -82,7 +84,7 @@ MONGODB_URI=mongodb+srv://USER:PASSWORD@cluster.example.net
 MONGODB_DB=chillflow
 ```
 
-`MONGODB_DB` is optional and defaults to `chillflow`. The address must start with `mongodb://` or `mongodb+srv://`.
+`MONGODB_DB` is optional and defaults to `chillflow`. The address must start with `mongodb://` or `mongodb+srv://`. The server must be MongoDB 4.4 or newer (Atlas is).
 
 **Firebase (Firestore).** In the Firebase console, create a project and turn on Firestore. In Google Cloud, create a service account that can use Cloud Datastore, and download its JSON key. Either paste that JSON on one line:
 

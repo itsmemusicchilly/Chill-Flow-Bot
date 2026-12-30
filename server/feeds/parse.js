@@ -146,8 +146,12 @@ function firstImage(html) {
 
 function hash(...parts) { return crypto.createHash('sha1').update(parts.join('\u0001')).digest('hex').slice(0, 24); }
 
-function finishItem({ id, title, link, author, published, summary, image }) {
-  const t = clip(tidy(title), 256);
+/** A title as plain text on one line. */
+export const plainTitle = (s) => clip(tidy(s), 256);
+
+/** One post, cleaned up the same way wherever it came from (null when there is nothing to tell it apart by). */
+export function finishItem({ id, title, link, author, published, summary, image }) {
+  const t = plainTitle(title);
   const l = httpUrl(link);
   const p = isoDate(published);
   const s = clip(htmlToText(summary), 500);
@@ -202,7 +206,7 @@ function jsonFeed(doc) {
       summary: str(it?.summary) || str(it?.content_text) || str(it?.content_html), image: str(it?.image) || str(it?.banner_image),
     });
   }).filter(Boolean);
-  return { title: clip(tidy(str(doc.title)), 256), items };
+  return { title: plainTitle(str(doc.title)), items };
 }
 
 /**

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { describe, it } from 'node:test';
 import { startSyncRpc } from '../server/db/sync-rpc.js';
 import { dbTimeoutOf, loadConfig, ConfigError } from '../server/config.js';
@@ -64,6 +65,19 @@ describe('the cloud database bridge after a failure', () => {
       assert.throws(() => r.call('echo', [1]), /wrong password/);
       assert.equal(r.starts, 2);
     } finally { r.close(); }
+  });
+
+  it('starts its worker whatever options Node itself was started with', () => {
+    // options that belong to the whole process make a worker refuse to start (and Node 26 lists many of them in process.execArgv under `node --test`)
+    const script = `
+      import { startSyncRpc } from ${JSON.stringify(new URL('../server/db/sync-rpc.js', import.meta.url).href)};
+      const r = startSyncRpc(new URL(${JSON.stringify(WORKER.href)}), { init: [{ name: 'db' }] });
+      r.start();
+      console.log(JSON.stringify([process.execArgv.length > 0, r.call('echo', ['a']).value]));
+      r.close();`;
+    const run = spawnSync(process.execPath, ['--max-old-space-size=512', '--no-warnings=ExperimentalWarning', '--input-type=module', '-e', script], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), [true, 'a']);
   });
 
   it('refuses calls once closed', () => {
